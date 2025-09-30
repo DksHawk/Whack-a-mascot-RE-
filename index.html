@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whack-a-Mascot</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Orbitron', sans-serif;
+      color: #fff;
+      background: black url("BG1.jfif") center/cover no-repeat;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      width: 95%;
+      max-width: 600px;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 5vw, 3rem);
+      margin-bottom: 20px;
+      color: white;
+      text-shadow:
+        -2px -2px 0 black,
+         2px -2px 0 black,
+        -2px  2px 0 black,
+         2px  2px 0 black;
+    }
+
+    button {
+      padding: 15px 30px;
+      font-size: clamp(1rem, 4vw, 1.5rem);
+      border: none;
+      border-radius: 12px;
+      background: #fff;
+      color: #000;
+      cursor: pointer;
+      transition: 0.2s;
+      animation: popIn 0.5s ease-in-out;
+    }
+
+    button:hover {
+      background: #ddd;
+      transform: scale(1.08);
+    }
+
+    @keyframes popIn {
+      0% {
+        transform: scale(0.8);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .game-container {
+      display: none;
+      background: rgba(128,128,128,0.3);
+      border-radius: 15px;
+      padding: 15px;
+      margin-top: 20px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      font-size: clamp(1rem, 4vw, 1.5rem);
+      margin-bottom: 10px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .hole {
+      aspect-ratio: 1/1;
+      background: #222;
+      border-radius: 50%;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .mole {
+      position: absolute;
+      bottom: -100%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80%;
+      transition: bottom 0.5s;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .mole.up {
+      bottom: 0;
+    }
+
+    .game-over {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .game-over h2 {
+      font-size: 2rem;
+      text-shadow:
+        -2px -2px 0 black,
+         2px -2px 0 black,
+        -2px  2px 0 black,
+         2px  2px 0 black;
+    }
+
+    .score-text {
+      font-size: clamp(1rem, 4vw, 1.2rem);
+      margin: 10px 0;
+      text-shadow:
+        -1px -1px 0 black,
+         1px -1px 0 black,
+        -1px  1px 0 black,
+         1px  1px 0 black;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Welcome Screen -->
+    <div class="welcome-screen">
+      <h1>WELCOME TO WHACK A MASCOT GAME<br>POWERED BY RE.XYZ</h1>
+      <button id="startBtn">Start Game</button>
+    </div>
+
+    <!-- Game Screen -->
+    <div class="game-container">
+      <div class="header">
+        <div>Score: <span id="score">0</span></div>
+        <div>Time: <span id="time">60</span>s</div>
+      </div>
+      <div class="grid" id="game-grid"></div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div class="game-over">
+      <h2>Game Over!</h2>
+      <p class="score-text" id="final-score"></p>
+      <p class="score-text" id="highest-score"></p>
+      <button id="restartBtn">Restart</button>
+    </div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const welcomeScreen = document.querySelector(".welcome-screen");
+    const gameContainer = document.querySelector(".game-container");
+    const gameOverScreen = document.querySelector(".game-over");
+    const grid = document.getElementById("game-grid");
+    const scoreEl = document.getElementById("score");
+    const timeEl = document.getElementById("time");
+    const finalScoreEl = document.getElementById("final-score");
+    const highestScoreEl = document.getElementById("highest-score");
+
+    let score = 0;
+    let time = 60;
+    let timer;
+    let moleInterval;
+    let moleSpeed = 1600; // start slow
+    let highestScore = 0;
+
+    const holes = [];
+
+    // Create 9 holes with mascot images
+    for (let i = 0; i < 9; i++) {
+      const hole = document.createElement("div");
+      hole.classList.add("hole");
+
+      const mole = document.createElement("img");
+      mole.src = "mascot.png"; // Your mascot image file
+      mole.classList.add("mole");
+
+      hole.appendChild(mole);
+      grid.appendChild(hole);
+      holes.push({ hole, mole });
+
+      // Click event on the whole hole (not just image)
+      hole.addEventListener("click", () => {
+        if (mole.classList.contains("up")) {
+          score++;
+          scoreEl.textContent = score;
+          mole.classList.remove("up");
+        }
+      });
+    }
+
+    function startGame() {
+      score = 0;
+      time = 60;
+      moleSpeed = 1600;
+      scoreEl.textContent = score;
+      timeEl.textContent = time;
+      welcomeScreen.style.display = "none";
+      gameOverScreen.style.display = "none";
+      gameContainer.style.display = "block";
+
+      timer = setInterval(() => {
+        time--;
+        timeEl.textContent = time;
+
+        // Increase difficulty ~30% over time (every 15 seconds)
+        if (time % 15 === 0 && moleSpeed > 1000) {
+          moleSpeed -= 150; // speed up
+          clearInterval(moleInterval);
+          moleInterval = setInterval(showMole, moleSpeed);
+        }
+
+        if (time <= 0) endGame();
+      }, 1000);
+
+      moleInterval = setInterval(showMole, moleSpeed);
+    }
+
+    function showMole() {
+      // Remove all current "up"
+      holes.forEach(({ mole }) => mole.classList.remove("up"));
+
+      // Pick random hole
+      const randomIndex = Math.floor(Math.random() * holes.length);
+      const { mole } = holes[randomIndex];
+      mole.classList.add("up");
+
+      // Hide after moleSpeed - 500ms
+      setTimeout(() => {
+        mole.classList.remove("up");
+      }, moleSpeed - 500);
+    }
+
+    function endGame() {
+      clearInterval(timer);
+      clearInterval(moleInterval);
+      gameContainer.style.display = "none";
+      gameOverScreen.style.display = "block";
+
+      finalScoreEl.textContent = "Your Score: " + score;
+
+      if (score > highestScore) {
+        highestScore = score;
+        highestScoreEl.textContent = "HIGHEST SCORE: " + highestScore;
+      } else {
+        highestScoreEl.textContent = "";
+      }
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+  </script>
+</body>
+</html>
